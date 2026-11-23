@@ -17,7 +17,7 @@
 
 <br />
 
-[Why instant-film-agent?](#why-instant-film-agent) • [Key Features](#key-features) • [Preset Gallery](#preset-gallery) • [Agent Integration](#agent-integration-guide) • [CLI Reference](#cli-reference)
+[Why instant-film-agent?](#why-instant-film-agent) • [Key Features](#key-features) • [Examples](#-examples) • [Preset Gallery](#preset-gallery) • [Agent Integration](#agent-integration-guide) • [CLI Reference](#cli-reference)
 
 <br />
 
@@ -77,6 +77,54 @@ Authentic instant photographs (such as Polaroid and instax) embody a distinct ph
   Built strictly on pure NumPy and Pillow. Operates in milliseconds on standard CPU without requiring PyTorch, CUDA, or ComfyUI.
 
 ---
+
+## 🖼️ Examples
+
+Every example below is the output of a single CLI call — no manual retouching. Captions and dates are rendered into the bottom margin by the engine itself.
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-instax-mini.jpg" width="340" alt="instax mini example"><br/>
+<b>instax mini</b> — Portrait (46×62 mm), Modern Clear tone, diary pen<br/>
+<code>instant-film-agent apply photo.jpg -p instax-mini -c "Autumn Walk"</code>
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-polaroid-600.jpg" width="340" alt="Polaroid 600 example"><br/>
+<b>Polaroid 600</b> — Square (79×79 mm), Cool Cyan (90s Snap) tone, bold memo pen<br/>
+<code>instant-film-agent apply photo.jpg -p polaroid-600 -c "Best Smile"</code>
+</td>
+</tr>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-polaroid-sx70.jpg" width="340" alt="Polaroid SX-70 example"><br/>
+<b>Polaroid SX-70</b> — Square (79×79 mm), Warm Amber (70s Vintage) tone, Warm Ivory paper<br/>
+<code>instant-film-agent apply photo.jpg -p polaroid-sx70 -c "Slow Afternoon"</code>
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-instax-wide.jpg" width="340" alt="instax WIDE example"><br/>
+<b>instax WIDE</b> — Landscape (99×62 mm), Cool Cyan (90s Snap) tone, blue gel ink<br/>
+<code>instant-film-agent apply photo.jpg -p instax-wide -c "Ginkgo Avenue"</code>
+</td>
+</tr>
+</table>
+
+### Emulation slider: `0` vs `85`
+
+Same photo, same preset (`polaroid-600`) — only `--emulation` differs. At `0` the original pixels pass through untouched; at `85` the chemical development (black lift, highlight roll-off, dye grain) is in full effect.
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-emulation-0.jpg" width="340" alt="Emulation 0 example"><br/>
+<b>`--emulation 0`</b> — frame &amp; handwriting only, zero pixel distortion
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-emulation-85.jpg" width="340" alt="Emulation 85 example"><br/>
+<b>`--emulation 85`</b> — rich chemical development
+</td>
+</tr>
+</table>
 
 ## 🎨 Preset Gallery
 

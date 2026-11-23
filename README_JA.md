@@ -17,7 +17,7 @@
 
 <br />
 
-[なぜこのツールなのか？](#なぜ-instant-film-agent-なのか) • [主な特長](#主な特長) • [プリセットギャラリー](#プリセットギャラリー) • [AIエージェント導入ガイド](#aiエージェント導入ガイド) • [CLI リファレンス](#cli-リファレンス) • [自然言語プロンプト例](#自然言語プロンプト例)
+[なぜこのツールなのか？](#なぜ-instant-film-agent-なのか) • [主な特長](#主な特長) • [作例](#-作例) • [プリセットギャラリー](#プリセットギャラリー) • [AIエージェント導入ガイド](#aiエージェント導入ガイド) • [CLI リファレンス](#cli-リファレンス) • [自然言語プロンプト例](#自然言語プロンプト例)
 
 <br />
 
@@ -78,6 +78,54 @@
   純粋な NumPy + Pillow のみで実装されており、ComfyUI や GPU は不要。CPU のみで軽快に動作します。
 
 ---
+
+## 🖼️ 作例
+
+以下の作例はすべて、CLIを1回呼んだだけの出力です（手作業のレタッチなし）。余白のキャプションと日付も、エンジン自身が描画しています。
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-instax-mini.jpg" width="340" alt="instax mini 作例"><br/>
+<b>instax mini</b> — 縦長（46×62 mm）、Modern Clear トーン、日記ペン<br/>
+<code>instant-film-agent apply photo.jpg -p instax-mini -c "Autumn Walk"</code>
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-polaroid-600.jpg" width="340" alt="Polaroid 600 作例"><br/>
+<b>Polaroid 600</b> — 正方形（79×79 mm）、Cool Cyan（90s Snap）トーン、太字メモペン<br/>
+<code>instant-film-agent apply photo.jpg -p polaroid-600 -c "Best Smile"</code>
+</td>
+</tr>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-polaroid-sx70.jpg" width="340" alt="Polaroid SX-70 作例"><br/>
+<b>Polaroid SX-70</b> — 正方形（79×79 mm）、Warm Amber（70s Vintage）トーン、Warm Ivory 用紙<br/>
+<code>instant-film-agent apply photo.jpg -p polaroid-sx70 -c "Slow Afternoon"</code>
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-instax-wide.jpg" width="340" alt="instax WIDE 作例"><br/>
+<b>instax WIDE</b> — 横長（99×62 mm）、Cool Cyan（90s Snap）トーン、青インク<br/>
+<code>instant-film-agent apply photo.jpg -p instax-wide -c "Ginkgo Avenue"</code>
+</td>
+</tr>
+</table>
+
+### 現像スライダー: `0` と `85` の比較
+
+同じ写真・同じプリセット（`polaroid-600`）で、`--emulation` だけを変えた比較です。`0` では元画像のピクセルがそのまま通り、`85` では化学現像（黒の浮き、ハイライトのロールオフ、染料グレイン）が強く効きます。
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/examples/example-emulation-0.jpg" width="340" alt="現像 0 の作例"><br/>
+<b>`--emulation 0`</b> — フレームと手書きのみ、ピクセル無加工
+</td>
+<td align="center" width="50%">
+<img src="docs/examples/example-emulation-85.jpg" width="340" alt="現像 85 の作例"><br/>
+<b>`--emulation 85`</b> — 化学現像を強く適用
+</td>
+</tr>
+</table>
 
 ## 🎨 プリセットギャラリー
 
