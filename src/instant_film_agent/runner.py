@@ -54,7 +54,7 @@ def _engine_info() -> Dict[str, Any]:
         info = {}
     return {
         "engine": info.get("repo", "InstantFilmFrame"),
-        "snapshot": info.get("snapshot", "2026-11-08"),
+        "snapshot": info.get("snapshot", "2026-11-28"),
         "agent_version": __version__,
     }
 
