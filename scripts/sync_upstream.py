@@ -28,7 +28,11 @@ def _collect_engine_submodules(base_dir: Path) -> list[str]:
     sub_dir = base_dir / ENGINE_SUBDIR_NAME
     if not sub_dir.is_dir():
         return []
-    return [f"{ENGINE_SUBDIR_NAME}/{p.name}" for p in sorted(sub_dir.glob("*.py")) if p.is_file()]
+    return [
+        f"{ENGINE_SUBDIR_NAME}/{p.name}"
+        for p in sorted(sub_dir.glob("*.py"), key=lambda p: p.name)
+        if p.is_file()
+    ]
 
 
 def update_manifest() -> int:
@@ -44,7 +48,7 @@ def update_manifest() -> int:
         if fp.is_file():
             manifest[rel] = engine_file_sha256(fp)
 
-    for fp in sorted(FONTS_DIR.glob("*")):
+    for fp in sorted(FONTS_DIR.glob("*"), key=lambda p: p.name):
         if fp.is_file():
             rel = f"fonts/{fp.name}"
             manifest[rel] = engine_file_sha256(fp)

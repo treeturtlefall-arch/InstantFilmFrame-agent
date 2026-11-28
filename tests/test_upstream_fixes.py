@@ -84,3 +84,21 @@ def test_explicit_preset_keeps_preset_default_date(exif_test_image: Path, tmp_pa
     res = apply(exif_test_image, output_path=out, preset="polaroid-600")
     assert res["ok"] is True
     assert res["date_source"] == "preset_default"
+
+
+def test_engine_load_avoids_toplevel_engine_collision(monkeypatch):
+    """トップレベルに別パッケージの `engine` モジュールが存在しても load() が衝突しないこと。"""
+    import sys
+    import types
+    from instant_film_agent import engine as engine_loader
+
+    dummy_engine = types.ModuleType("engine")
+    monkeypatch.setitem(sys.modules, "engine", dummy_engine)
+    engine_loader.load.cache_clear()
+    try:
+        instant_config, instant_frame = engine_loader.load()
+        assert hasattr(instant_config, "InstantFrameConfig")
+        assert hasattr(instant_frame, "render_instant_film_frame")
+        assert sys.modules["engine"] is dummy_engine
+    finally:
+        engine_loader.load.cache_clear()

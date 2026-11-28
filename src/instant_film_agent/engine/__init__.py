@@ -1,8 +1,8 @@
 """InstantFilmFrame 描画エンジン（ピン留め同梱）ローダ。
 
-同梱ファイルは本家同様にトップレベル import（`from instant_config import ...`）
-前提のため、このフォルダを sys.path に入れてから import する。
-同梱ファイル自体は改変しない（UPSTREAM.md 参照）。
+同梱エンジンはパッケージ相対インポート（`from .engine import ...` 等）に対応しているため、
+`sys.path` を汚染せずパッケージ経由で読み込むことでトップレベル名（特に `engine`）の
+モジュール衝突を防ぐ。同梱ファイル自体は改変しない（UPSTREAM.md 参照）。
 """
 from __future__ import annotations
 
@@ -26,9 +26,7 @@ def ensure_path() -> Path:
 @functools.lru_cache(maxsize=1)
 def load():
     """(instant_config, instant_frame) を返す。"""
-    ensure_path()
-    import instant_config
-    import instant_frame
+    from . import instant_config, instant_frame
 
     return instant_config, instant_frame
 
