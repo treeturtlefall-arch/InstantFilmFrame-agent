@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BASH_SCRIPT = REPO_ROOT / "scripts" / "install_skill.sh"
 PS_SCRIPT = REPO_ROOT / "scripts" / "install_skill.ps1"
 
-HAS_BASH = shutil.which("bash") is not None
+HAS_BASH = os.name != "nt" and shutil.which("bash") is not None
 PS_EXE = shutil.which("pwsh") or shutil.which("powershell")
 
 
