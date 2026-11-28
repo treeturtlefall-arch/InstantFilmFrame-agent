@@ -7,7 +7,7 @@ from .presets import list_all_presets, load_favorites, resolve_preset
 
 
 def build_capabilities() -> Dict[str, Any]:
-    instant_config, _ = load_engine()
+    instant_config, instant_frame = load_engine()
     fav_slug, aliases, _ = load_favorites()
 
     try:
@@ -58,9 +58,14 @@ def build_capabilities() -> Dict[str, Any]:
                     "Keep Aspect": "元画像比率を100%維持し、インスタント写真の黄金比率外枠を付与",
                 },
             },
+            "crop_position": {
+                "label": "クロップ基準アンカー（9方向）",
+                "choices": list(instant_frame.CROP_ANCHOR_OFFSETS.keys()),
+                "default": "Center",
+            },
             "film_tone": {
                 "label": "フィルム現像トーン（独立トーンプロファイル）",
-                "choices": ["Auto (Match Format)"] + list(instant_config.FILM_TONES.keys()),
+                "choices": list(dict.fromkeys(["Auto (Match Format)"] + list(instant_config.FILM_TONES.keys()))),
             },
             "emulation_strength": {
                 "label": "現像エミュレーション強度（0=完全非破壊, 1〜100=化学現像付与）",
@@ -77,8 +82,18 @@ def build_capabilities() -> Dict[str, Any]:
                 "default": 30,
             },
             "handwriting_style": {
-                "label": "手書きフォントスタイル",
-                "choices": list(instant_config.HANDWRITING_FONTS.keys()),
+                "label": "手書きスタイルグループ",
+                "choices": list(instant_config.STYLE_FONT_GROUPS.keys()),
+            },
+            "font_choice": {
+                "label": "個別フォント直接指定（Auto=スタイル連動）",
+                "choices": ["Auto"] + list(instant_config.HANDWRITING_FONTS.keys()),
+                "default": "Auto",
+            },
+            "handwriting_wobble": {
+                "label": "手書き揺らぎ・キネマティクス強度（0=整列, 100=自由奔放）",
+                "range": [0, 100],
+                "default": 50,
             },
             "ink_color": {
                 "label": "インクカラー＆物理プロファイル",
@@ -86,13 +101,7 @@ def build_capabilities() -> Dict[str, Any]:
             },
             "layout_mode": {
                 "label": "余白テキストレイアウト",
-                "choices": [
-                    "Center Caption + Right Date",
-                    "Left Caption + Right Date",
-                    "Center Caption Only",
-                    "Right Date Only",
-                    "Center Date Only",
-                ],
+                "choices": list(instant_config.LAYOUT_MODES),
             },
             "date_modes": {
                 "photo": "写真のEXIF撮影日時（DateTimeOriginal）を自動反映",

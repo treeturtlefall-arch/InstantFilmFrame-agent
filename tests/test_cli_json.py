@@ -79,3 +79,18 @@ def test_cli_subprocess_smoke():
     assert cp.returncode == 0
     data = json.loads(cp.stdout)
     assert data["ok"] is True
+
+
+def test_cli_capabilities_axes_aligned_with_engine(capsys):
+    from instant_film_agent.engine import load as load_engine
+    ic, iff = load_engine()
+    code = main(["capabilities", "--json"])
+    assert code == 0
+    data = json.loads(capsys.readouterr().out)
+    axes = data["axes"]
+    assert axes["crop_position"]["choices"] == list(iff.CROP_ANCHOR_OFFSETS.keys())
+    assert axes["font_choice"]["choices"][0] == "Auto"
+    assert len(axes["font_choice"]["choices"]) == len(ic.HANDWRITING_FONTS) + 1
+    assert axes["handwriting_wobble"]["range"] == [0, 100]
+    assert axes["layout_mode"]["choices"] == list(ic.LAYOUT_MODES)
+    assert len(axes["film_tone"]["choices"]) == len(set(axes["film_tone"]["choices"]))
