@@ -133,12 +133,10 @@ def resolve_date_input(
     日付文字列と検出ソースを解決する。
     戻り値: (描画用date_string, date_source)
     """
-    # 1. --at 指定時
     if at_arg:
         dt = parse_at_datetime(at_arg)
         return dt.strftime("'%y %m %d"), "at_argument"
 
-    # 2. --date 指定時
     raw_date = date_arg.strip() if date_arg else None
 
     if raw_date and raw_date.lower() in ("photo", "exif", "camera"):
@@ -160,7 +158,6 @@ def resolve_date_input(
     if raw_date:
         return raw_date, "custom_string"
 
-    # 3. 指定が無い場合はプリセットの設定
     preset_date = preset_cfg.get("date_string", "today")
     p_lower = str(preset_date).strip().lower()
 
@@ -197,6 +194,123 @@ def parse_focus_point(point_str: Optional[str]) -> Optional[Tuple[float, float]]
         raise AgentError("invalid_focus_point", EXIT_USAGE, f"--focus-point は 'cx,cy' (0.0~1.0) の形式で指定してください: '{point_str}'")
 
 
+def _resolve_favorite_default_date(
+    date: Optional[str],
+    at: Optional[str],
+    preset: Optional[str],
+) -> Optional[str]:
+    """お気に入り呼び出し時に日付指定が無い場合、favorites.json の既定日付を返す。"""
+    if date is not None or at is not None:
+        return date
+    if not preset or str(preset).strip().lower() in FAVORITE_WORDS:
+        _, _, favorites_extra = load_favorites()
+        fav_date = favorites_extra.get("date")
+        if fav_date:
+            return str(fav_date)
+    return date
+
+
+def _load_rgb_and_resolve_date(
+    in_p: Path,
+    effective_date: Optional[str],
+    at: Optional[str],
+    cfg_dict: Dict[str, Any],
+) -> Tuple[Image.Image, str, str]:
+    """画像を1パスで読み込み、EXIF回転補正・透過背景合成と日時解決を行う。"""
+    try:
+        with Image.open(in_p) as raw_img:
+            date_str, date_source = resolve_date_input(effective_date, at, cfg_dict, raw_img)
+            img_transposed = ImageOps.exif_transpose(raw_img)
+            if img_transposed.mode != "RGB":
+                if img_transposed.mode in ("RGBA", "LA") or (
+                    img_transposed.mode == "P" and "transparency" in img_transposed.info
+                ):
+                    bg = Image.new("RGB", img_transposed.size, (255, 255, 255))
+                    rgba = img_transposed.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[3])
+                    img_rgb = bg
+                else:
+                    img_rgb = img_transposed.convert("RGB")
+            else:
+                img_rgb = img_transposed.copy()
+    except AgentError:
+        raise
+    except Exception as e:
+        raise AgentError("image_open_failed", EXIT_INPUT, f"入力画像を開けません: {in_p}: {e}")
+    return img_rgb, date_str, date_source
+
+
+def _build_frame_config(
+    instant_config: Any,
+    cfg_dict: Dict[str, Any],
+    subject_bbox_val: Optional[Tuple[float, float, float, float]],
+    focus_point_val: Optional[Tuple[float, float]],
+) -> Any:
+    """辞書設定からエンジンの InstantFrameConfig を構築する。"""
+    try:
+        return instant_config.InstantFrameConfig(
+            frame_format=cfg_dict.get("frame_format", "Portrait (Vertical)"),
+            fit_mode=cfg_dict.get("fit_mode", "Crop to Window"),
+            crop_position=cfg_dict.get("crop_position", "Center"),
+            pan_x=float(cfg_dict.get("pan_x", 0.0)),
+            pan_y=float(cfg_dict.get("pan_y", 0.0)),
+            film_tone=cfg_dict.get("film_tone", "Auto (Match Format)"),
+            emulation_strength=int(cfg_dict.get("emulation_strength", 65)),
+            paper_tone=cfg_dict.get("paper_tone", "Auto (Match Format)"),
+            paper_texture=int(cfg_dict.get("paper_texture", 30)),
+            caption_text=str(cfg_dict.get("caption_text", "")),
+            date_string=str(cfg_dict.get("date_string", "")),
+            handwriting_style=cfg_dict.get("handwriting_style", "Diary Pen (Casual Notes)"),
+            font_choice=cfg_dict.get("font_choice", "Auto"),
+            ink_color=cfg_dict.get("ink_color", "Marker Black (Permanent)"),
+            layout_mode=cfg_dict.get("layout_mode", "Center Caption + Right Date"),
+            font_scale=float(cfg_dict.get("font_scale", 1.0)),
+            handwriting_wobble=int(cfg_dict.get("handwriting_wobble", 50)),
+            seed=int(cfg_dict.get("seed", 0)),
+            subject_bbox=subject_bbox_val,
+            focus_point=focus_point_val,
+        )
+    except Exception as e:
+        raise AgentError("invalid_config", EXIT_USAGE, f"設定パラメータが不正です: {e}")
+
+
+def _save_output_image(out_np: np.ndarray, out_p: Path) -> None:
+    """float32 RGB 配列を出力ファイル形式に応じて保存する。"""
+    try:
+        out_uint8 = np.clip(out_np * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        out_pil = Image.fromarray(out_uint8, mode="RGB")
+        if out_p.suffix.lower() in (".jpg", ".jpeg"):
+            out_pil.save(out_p, "JPEG", quality=95, optimize=True)
+        else:
+            out_pil.save(out_p)
+    except Exception as e:
+        raise AgentError("save_failed", EXIT_ENGINE, f"出力画像の保存に失敗しました: {out_p}: {e}")
+
+
+def _save_output_masks(
+    window_mask: np.ndarray,
+    card_mask: np.ndarray,
+    out_p: Path,
+) -> Dict[str, str]:
+    """window_mask / card_mask をグレースケール PNG として保存する。"""
+    saved_masks: Dict[str, str] = {}
+    try:
+        win_mask_path = out_p.parent / f"{out_p.stem}_window_mask.png"
+        card_mask_path = out_p.parent / f"{out_p.stem}_card_mask.png"
+
+        win_uint8 = np.clip(window_mask * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        card_uint8 = np.clip(card_mask * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+        Image.fromarray(win_uint8, mode="L").save(win_mask_path)
+        Image.fromarray(card_uint8, mode="L").save(card_mask_path)
+
+        saved_masks["window_mask"] = str(win_mask_path)
+        saved_masks["card_mask"] = str(card_mask_path)
+    except Exception as e:
+        saved_masks["error"] = str(e)
+    return saved_masks
+
+
 def apply(
     input_path: Union[str, Path],
     output_path: Optional[Union[str, Path]] = None,
@@ -231,59 +345,21 @@ def apply(
     overwrite: bool = False,
     save_masks: bool = False,
 ) -> Dict[str, Any]:
-    """
-    単一画像に対してインスタントフィルム現像・フレーム・手書き文字を適用する。
-    """
+    """単一画像に対してインスタントフィルム現像・フレーム・手書き文字を適用する。"""
     in_p = Path(input_path).expanduser().resolve()
     _validate_input(in_p)
-
     out_p = _resolve_unique_output(in_p, str(output_path) if output_path else None, overwrite)
 
-    # エンジンロード
     try:
         instant_config, instant_frame = load_engine()
     except Exception as e:
         raise AgentError("engine_load_failed", EXIT_ENGINE, f"エンジンのロードに失敗しました: {e}")
 
-    # プリセット解決
     resolved = resolve_preset(preset)
     cfg_dict = dict(resolved.config_dict)
+    effective_date = _resolve_favorite_default_date(date, at, preset)
+    img_rgb, date_str, date_source = _load_rgb_and_resolve_date(in_p, effective_date, at, cfg_dict)
 
-    # 日付の初期設定: お気に入り呼び出し (プリセット未指定 / favorite 系ワード) で
-    # 日付指定が無い場合、favorites.json の "date" を既定として使う。
-    effective_date = date
-    if effective_date is None and at is None and (
-        not preset or str(preset).strip().lower() in FAVORITE_WORDS
-    ):
-        _, _, favorites_extra = load_favorites()
-        fav_date = favorites_extra.get("date")
-        if fav_date:
-            effective_date = str(fav_date)
-
-    # 画像読み込み & EXIF回転補正（1パスで実行し、開いた画像を resolve_date_input にも共有）
-    try:
-        with Image.open(in_p) as raw_img:
-            # 1. EXIF 日時解決
-            date_str, date_source = resolve_date_input(effective_date, at, cfg_dict, raw_img)
-
-            # 2. 画像デコード & 向き補正
-            img_transposed = ImageOps.exif_transpose(raw_img)
-            if img_transposed.mode != "RGB":
-                if img_transposed.mode in ("RGBA", "LA") or (img_transposed.mode == "P" and "transparency" in img_transposed.info):
-                    bg = Image.new("RGB", img_transposed.size, (255, 255, 255))
-                    rgba = img_transposed.convert("RGBA")
-                    bg.paste(rgba, mask=rgba.split()[3])
-                    img_rgb = bg
-                else:
-                    img_rgb = img_transposed.convert("RGB")
-            else:
-                img_rgb = img_transposed.copy()
-    except AgentError:
-        raise
-    except Exception as e:
-        raise AgentError("image_open_failed", EXIT_INPUT, f"入力画像を開けません: {in_p}: {e}")
-
-    # パラメータの上書き（テーブル駆動で簡潔にマッピング）
     overrides = {
         "frame_format": frame_format,
         "fit_mode": fit_mode,
@@ -306,81 +382,18 @@ def apply(
     for k, v in overrides.items():
         if v is not None:
             cfg_dict[k] = v
-
     cfg_dict["date_string"] = date_str
 
-    subject_bbox_val = parse_bbox(bbox)
-    focus_point_val = parse_focus_point(focus_point)
-
-    # float32 [0.0, 1.0] 配列化
     img_np = np.array(img_rgb, dtype=np.float32) / 255.0
+    config_obj = _build_frame_config(instant_config, cfg_dict, parse_bbox(bbox), parse_focus_point(focus_point))
 
-    # InstantFrameConfig 構築
     try:
-        config_obj = instant_config.InstantFrameConfig(
-            frame_format=cfg_dict.get("frame_format", "Portrait (Vertical)"),
-            fit_mode=cfg_dict.get("fit_mode", "Crop to Window"),
-            crop_position=cfg_dict.get("crop_position", "Center"),
-            pan_x=float(cfg_dict.get("pan_x", 0.0)),
-            pan_y=float(cfg_dict.get("pan_y", 0.0)),
-            film_tone=cfg_dict.get("film_tone", "Auto (Match Format)"),
-            emulation_strength=int(cfg_dict.get("emulation_strength", 65)),
-            paper_tone=cfg_dict.get("paper_tone", "Auto (Match Format)"),
-            paper_texture=int(cfg_dict.get("paper_texture", 30)),
-            caption_text=str(cfg_dict.get("caption_text", "")),
-            date_string=str(cfg_dict.get("date_string", "")),
-            handwriting_style=cfg_dict.get("handwriting_style", "Diary Pen (Casual Notes)"),
-            font_choice=cfg_dict.get("font_choice", "Auto"),
-            ink_color=cfg_dict.get("ink_color", "Marker Black (Permanent)"),
-            layout_mode=cfg_dict.get("layout_mode", "Center Caption + Right Date"),
-            font_scale=float(cfg_dict.get("font_scale", 1.0)),
-            handwriting_wobble=int(cfg_dict.get("handwriting_wobble", 50)),
-            seed=int(cfg_dict.get("seed", 0)),
-            subject_bbox=subject_bbox_val,
-            focus_point=focus_point_val,
-        )
-    except Exception as e:
-        raise AgentError("invalid_config", EXIT_USAGE, f"設定パラメータが不正です: {e}")
-
-    # レンダリング実行
-    try:
-        out_np, window_mask, card_mask, rendered_text = instant_frame.render_instant_film_frame(
-            img_np,
-            config_obj,
-        )
+        out_np, window_mask, card_mask, rendered_text = instant_frame.render_instant_film_frame(img_np, config_obj)
     except Exception as e:
         raise AgentError("render_failed", EXIT_ENGINE, f"レンダリング処理が失敗しました: {e}")
 
-    # 出力保存
-    try:
-        out_uint8 = np.clip(out_np * 255.0 + 0.5, 0, 255).astype(np.uint8)
-        out_pil = Image.fromarray(out_uint8, mode="RGB")
-
-        if out_p.suffix.lower() in (".jpg", ".jpeg"):
-            out_pil.save(out_p, "JPEG", quality=95, optimize=True)
-        else:
-            out_pil.save(out_p)
-    except Exception as e:
-        raise AgentError("save_failed", EXIT_ENGINE, f"出力画像の保存に失敗しました: {out_p}: {e}")
-
-    # マスクの保存 (オプション)
-    saved_masks: Dict[str, str] = {}
-    if save_masks:
-        try:
-            mask_stem = out_p.parent / f"{out_p.stem}"
-            win_mask_path = out_p.parent / f"{mask_stem.name}_window_mask.png"
-            card_mask_path = out_p.parent / f"{mask_stem.name}_card_mask.png"
-
-            win_uint8 = np.clip(window_mask * 255.0 + 0.5, 0, 255).astype(np.uint8)
-            card_uint8 = np.clip(card_mask * 255.0 + 0.5, 0, 255).astype(np.uint8)
-
-            Image.fromarray(win_uint8, mode="L").save(win_mask_path)
-            Image.fromarray(card_uint8, mode="L").save(card_mask_path)
-
-            saved_masks["window_mask"] = str(win_mask_path)
-            saved_masks["card_mask"] = str(card_mask_path)
-        except Exception as e:
-            saved_masks["error"] = str(e)
+    _save_output_image(out_np, out_p)
+    saved_masks = _save_output_masks(window_mask, card_mask, out_p) if save_masks else None
 
     h_in, w_in = img_np.shape[:2]
     h_out, w_out = out_np.shape[:2]
@@ -403,7 +416,7 @@ def apply(
             "input": [w_in, h_in],
             "output": [w_out, h_out],
         },
-        "masks": saved_masks if save_masks else None,
+        "masks": saved_masks,
         "engine_info": _engine_info(),
     }
 

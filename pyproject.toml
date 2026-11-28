@@ -34,6 +34,7 @@ instant_film_agent = [
 ]
 "instant_film_agent.engine" = [
     "*.py",
+    "engine/*.py",
     "fonts/*",
 ]
 
